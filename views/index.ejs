@@ -1,0 +1,325 @@
+<%# views/index.ejs %>
+<%# Main page — renders the case grid with search bar, filters, pagination, and footer. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ALERTNET — Personas Desaparecidas Jalisco</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+  <%# ── HEADER: logo + search bar + filters ── %>
+  <header class="site-header">
+    <div class="header-top">
+      <div class="header-brand">
+        <span class="brand-dot"></span>
+        <h1 class="brand-name">ALERTNET</h1>
+        <span class="brand-tag">Jalisco</span>
+      </div>
+      <p class="brand-subtitle">Registro Estatal de Personas Desaparecidas — Jalisco</p>
+    </div>
+
+    <%# All filters submit as GET params to preserve shareable/bookmarkable URLs %>
+    <form class="search-form" method="GET" action="/">
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input
+          class="search-input"
+          type="text"
+          name="nombre"
+          placeholder="Buscar por nombre completo..."
+          value="<%= nombre %>"
+          autocomplete="off"
+        />
+        <%# Show clear button only when at least one filter is active %>
+        <% if (nombre || sexo || municipio || edad || fecha) { %>
+          <a class="search-clear" href="/">✕</a>
+        <% } %>
+      </div>
+
+      <%# sexo: "1" = male, "2" = female (numeric IDs required by the REPD API) %>
+      <select class="filter-select" name="sexo">
+        <option value="">Todos los sexos</option>
+        <option value="1" <%= sexo === "1" ? "selected" : "" %>>Hombre</option>
+        <option value="2" <%= sexo === "2" ? "selected" : "" %>>Mujer</option>
+      </select>
+
+      <%# municipio: numeric IDs from the REPD municipality catalog %>
+      <select class="filter-select" name="municipio">
+        <option value="">Todos los municipios</option>
+        <option value="14039" <%= municipio === "14039" ? "selected" : "" %>>Guadalajara</option>
+        <option value="14120" <%= municipio === "14120" ? "selected" : "" %>>Zapopan</option>
+        <option value="14098" <%= municipio === "14098" ? "selected" : "" %>>San Pedro Tlaquepaque</option>
+        <option value="14101" <%= municipio === "14101" ? "selected" : "" %>>Tonalá</option>
+        <option value="14097" <%= municipio === "14097" ? "selected" : "" %>>Tlajomulco de Zúñiga</option>
+        <option value="14067" <%= municipio === "14067" ? "selected" : "" %>>Puerto Vallarta</option>
+        <option value="14053" <%= municipio === "14053" ? "selected" : "" %>>Lagos de Moreno</option>
+        <option value="14093" <%= municipio === "14093" ? "selected" : "" %>>Tepatitlán de Morelos</option>
+        <option value="14018" <%= municipio === "14018" ? "selected" : "" %>>La Barca</option>
+        <option value="14063" <%= municipio === "14063" ? "selected" : "" %>>Ocotlán</option>
+        <option value="14070" <%= municipio === "14070" ? "selected" : "" %>>El Salto</option>
+        <option value="14083" <%= municipio === "14083" ? "selected" : "" %>>Tala</option>
+        <option value="14094" <%= municipio === "14094" ? "selected" : "" %>>Tequila</option>
+        <option value="14015" <%= municipio === "14015" ? "selected" : "" %>>Autlán de Navarro</option>
+        <option value="14124" <%= municipio === "14124" ? "selected" : "" %>>Zapotlanejo</option>
+      </select>
+
+      <!-- STATUS FILTER — TODO: REPD API does not support this filter yet
+      <select class="filter-select" name="estatus">
+        <option value="">Todos los estatus</option>
+        <option value="PERSONA DESAPARECIDA">Desaparecida</option>
+        <option value="PERSONA LOCALIZADA">Localizada</option>
+      </select>
+      -->
+
+      <input
+        class="filter-select"
+        type="number"
+        name="edad"
+        placeholder="Edad exacta"
+        min="0"
+        max="120"
+        value="<%= edad %>"
+      />
+
+      <input
+        class="filter-select"
+        type="date"
+        name="fecha"
+        value="<%= fecha %>"
+      />
+
+      <select class="filter-select" name="ordenar">
+        <option value="desc" <%= ordenar === "desc" ? "selected" : "" %>>Más recientes primero</option>
+        <option value="asc"  <%= ordenar === "asc"  ? "selected" : "" %>>Más antiguas primero</option>
+      </select>
+
+      <button class="search-btn" type="submit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="18" height="18">
+          <circle cx="11" cy="11" r="8"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+      </button>
+
+    </form>
+  </header>
+
+
+  <main class="main-content">
+
+    <%# Show error banner if the external API is unreachable %>
+    <% if (apiError) { %>
+      <div class="api-error-banner">
+        <span class="api-error-icon">⚠</span>
+        <div>
+          <strong>No se pudo conectar con la API del REPD Jalisco.</strong>
+          <p>Verifica tu conexión o intenta más tarde. (<%= errorMsg %>)</p>
+        </div>
+      </div>
+    <% } %>
+
+    <%# Show record count and live API badge when data loaded successfully %>
+    <% if (!apiError) { %>
+      <div class="status-bar">
+        <span class="status-count">
+          <% if (nombre || sexo || municipio || edad || fecha) { %>
+            Filtros activos — página <strong><%= page %></strong> de <strong><%= totalPages %></strong> (<strong><%= total.toLocaleString("es-MX") %></strong> resultados)
+          <% } else { %>
+            <strong><%= total.toLocaleString("es-MX") %></strong> registros totales — página <strong><%= page %></strong> de <strong><%= totalPages %></strong>
+          <% } %>
+        </span>
+        <span class="status-badge live">● API en vivo</span>
+      </div>
+    <% } %>
+
+    <%# ── CASE GRID ── %>
+    <% if (cases.length === 0 && !apiError) { %>
+      <div class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <h2>Sin resultados</h2>
+        <p>Intenta con otros filtros o <a href="/">limpia la búsqueda</a>.</p>
+      </div>
+
+    <% } else if (cases.length > 0) { %>
+      <div class="cases-grid">
+
+        <%# One card per case.
+            statusCls → left border + overlay color (desaparecida / localizada / otro)
+            condCls   → condition badge (con-vida / sin-vida)
+            edadCls   → age category badge (child / juvenile / adult / senior) %>
+        <% cases.forEach(function(c, i) {
+          const esDesaparecida = c.estatus === "PERSONA DESAPARECIDA";
+          const esLocalizada   = c.estatus === "PERSONA LOCALIZADA";
+          const statusCls = esDesaparecida ? "desaparecida" : esLocalizada ? "localizada" : "otro";
+          const condCls   = c.condicion === "CON VIDA" ? "con-vida" : c.condicion === "SIN VIDA" ? "sin-vida" : "no-aplica";
+          let edadLabel = "Adulto/a";
+          let edadCls   = "adult";
+          if (c.edad !== null) {
+            if (c.edad < 13)       { edadLabel = "Niño/a";         edadCls = "child";    }
+            else if (c.edad < 18)  { edadLabel = "Menor";          edadCls = "juvenile"; }
+            else if (c.edad >= 60) { edadLabel = "Adulto/a Mayor"; edadCls = "senior";   }
+          }
+        %>
+
+        <article class="case-card status-<%= statusCls %>" style="animation-delay:<%= i * 35 %>ms">
+
+          <%# Photo — onerror swaps to silhouette placeholder if the image URL is broken %>
+          <div class="card-photo">
+            <% if (c.foto) { %>
+              <img
+                src="<%= c.foto %>"
+                alt="Foto de <%= c.nombre %>"
+                loading="lazy"
+                onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+              />
+              <div class="card-photo-placeholder" style="display:none">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+                  <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+                </svg>
+              </div>
+            <% } else { %>
+              <div class="card-photo-placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+                  <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+                </svg>
+              </div>
+            <% } %>
+            <div class="card-status-overlay status-<%= statusCls %>">
+              <%= esDesaparecida ? "DESAPARECIDA/O" : esLocalizada ? "LOCALIZADA/O" : c.estatus %>
+            </div>
+          </div>
+
+          <div class="card-body">
+
+            <h2 class="card-name"><%= c.nombre %></h2>
+
+            <%# Key data — always visible %>
+            <ul class="card-details">
+              <li>
+                <span class="detail-label">Edad</span>
+                <span class="detail-val"><%= c.edad !== null ? c.edad + " años" : "N/D" %></span>
+              </li>
+              <li>
+                <span class="detail-label">Sexo</span>
+                <span class="detail-val"><%= c.sexo %></span>
+              </li>
+              <li>
+                <span class="detail-label">Fecha desaparición</span>
+                <span class="detail-val">
+                  <% if (c.fechaDesaparicion) { %>
+                    <%= new Date(c.fechaDesaparicion + "T12:00:00").toLocaleDateString("es-MX", { day:"2-digit", month:"short", year:"numeric" }) %>
+                  <% } else { %>N/D<% } %>
+                </span>
+              </li>
+              <li>
+                <span class="detail-label">Municipio</span>
+                <span class="detail-val"><%= c.municipio %></span>
+              </li>
+              <% if (c.colonia) { %>
+              <li>
+                <span class="detail-label">Colonia</span>
+                <span class="detail-val"><%= c.colonia %></span>
+              </li>
+              <% } %>
+            </ul>
+
+            <%# Collapsible sections — hidden by default to keep cards compact %>
+            <details class="card-section">
+              <summary>Descripción física</summary>
+              <ul class="card-details inner">
+                <% if (c.complexion) { %><li><span class="detail-label">Complexión</span><span class="detail-val"><%= c.complexion %></span></li><% } %>
+                <% if (c.estatura)   { %><li><span class="detail-label">Estatura</span><span class="detail-val"><%= c.estatura %> m</span></li><% } %>
+                <% if (c.tez)        { %><li><span class="detail-label">Tez</span><span class="detail-val"><%= c.tez %></span></li><% } %>
+                <% if (c.cabello)    { %><li><span class="detail-label">Cabello</span><span class="detail-val"><%= c.cabello %></span></li><% } %>
+                <% if (c.ojosColor)  { %><li><span class="detail-label">Ojos</span><span class="detail-val"><%= c.ojosColor %></span></li><% } %>
+              </ul>
+            </details>
+
+            <% if (c.vestimenta && c.vestimenta.length > 0) { %>
+            <details class="card-section">
+              <summary>Vestimenta al momento</summary>
+              <ul class="card-list">
+                <% c.vestimenta.forEach(function(v) { %><li><%= v %></li><% }) %>
+              </ul>
+            </details>
+            <% } %>
+
+            <% if (c.senas && c.senas.length > 0) { %>
+            <details class="card-section">
+              <summary>Señas particulares</summary>
+              <ul class="card-list">
+                <% c.senas.forEach(function(s) { %>
+                  <li><strong><%= s.tipo_sena %>:</strong> <%= s.descripcion %></li>
+                <% }) %>
+              </ul>
+            </details>
+            <% } %>
+
+            <div class="card-footer">
+              <span class="age-badge age-<%= edadCls %>"><%= edadLabel %></span>
+              <% if (c.condicion && c.condicion !== "NO APLICA") { %>
+                <span class="cond-badge cond-<%= condCls %>"><%= c.condicion %></span>
+              <% } %>
+              <span class="card-id"><%= c.id.slice(0,8) %>…</span>
+            </div>
+
+          </div>
+        </article>
+
+        <% }) %>
+      </div>
+    <% } %>
+
+
+    <%# Pagination — all active filters are preserved across page changes %>
+    <% if (totalPages > 1) { %>
+      <nav class="pagination" aria-label="Navegación de páginas">
+        <% if (page > 1) { %>
+          <a class="page-btn" href="/?page=<%= page - 1 %>&nombre=<%= encodeURIComponent(nombre) %>&sexo=<%= encodeURIComponent(sexo) %>&municipio=<%= encodeURIComponent(municipio) %>&edad=<%= edad %>&fecha=<%= fecha %>&ordenar=<%= ordenar %>">← Anterior</a>
+        <% } %>
+
+        <div class="page-numbers">
+          <%
+            const startP = Math.max(1, page - 2);
+            const endP   = Math.min(totalPages, page + 2);
+            for (let p = startP; p <= endP; p++) {
+          %>
+            <a class="page-num <%= p === page ? 'active' : '' %>"
+               href="/?page=<%= p %>&nombre=<%= encodeURIComponent(nombre) %>&sexo=<%= encodeURIComponent(sexo) %>&municipio=<%= encodeURIComponent(municipio) %>&edad=<%= edad %>&fecha=<%= fecha %>&ordenar=<%= ordenar %>">
+              <%= p %>
+            </a>
+          <% } %>
+        </div>
+
+        <% if (page < totalPages) { %>
+          <a class="page-btn" href="/?page=<%= page + 1 %>&nombre=<%= encodeURIComponent(nombre) %>&sexo=<%= encodeURIComponent(sexo) %>&municipio=<%= encodeURIComponent(municipio) %>&edad=<%= edad %>&fecha=<%= fecha %>&ordenar=<%= ordenar %>">Siguiente →</a>
+        <% } %>
+      </nav>
+    <% } %>
+
+  </main>
+
+
+  <%# ── FOOTER ── %>
+  <footer class="site-footer">
+    <p class="footer-source">
+      Datos obtenidos del
+      <a href="https://version-publica-repd.jalisco.gob.mx" target="_blank" rel="noopener">Registro Estatal de Personas Desaparecidas — Jalisco (REPD)</a>
+      · Más información en
+      <a href="https://estamosbuscando.jalisco.gob.mx" target="_blank" rel="noopener">estamosbuscando.jalisco.gob.mx</a>
+    </p>
+
+    <p class="footer-emergency">¿Tienes información? Llama al <strong>911</strong></p>
+  </footer>
+
+</body>
+</html>
